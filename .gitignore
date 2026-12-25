@@ -5,3 +5,6 @@ prezentare/piese/
 prezentare/*.pptx
 prezentare/*.pdf
 prezentare/*.png
+
+# Pozele produselor din atelier: rămân în afara depozitului public
+atelier/img/

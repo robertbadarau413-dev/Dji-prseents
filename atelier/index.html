@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<title>Atelier dronă FPV</title>
+<meta name="claude:search" content="Atelier virtual 3D pentru construit o dronă FPV de 5 inch cu sistem DJI O4. Rotești drona desfăcută în piese, apeși pe o piesă, îi vezi poza, specificațiile, prețul și linkul magazinului și o schimbi cu altă piesă compatibilă. Are preț total, estimări de zbor, builduri gata făcute, asamblare pas cu pas și listă de cumpărături. Un configurator de drone, cu aspect întunecat, ca în ochelarii FPV.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Figtree:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0e1216;--pan:#161c22;--up:#222a32;--line:#ffffff24;--ink:#f3f6f8;--soft:#b3bfc8;--hot:#ff8a3d;--sel:#ffd9bf;--serif:'DM Serif Display',Georgia,serif;--p:396px}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Figtree,system-ui,sans-serif;overflow:hidden}
+button,select{font:inherit;color:inherit;background:none;border:0;cursor:pointer;min-height:44px}
+a{color:inherit}
+h1,h2,h3,p,ul,ol,dl,dd{margin:0;padding:0;list-style:none}
+:focus-visible{outline:2px solid var(--hot);outline-offset:2px}
+[hidden]{display:none!important}
+#app{position:fixed;inset:0;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto minmax(0,1fr) auto}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block;outline:0}
+#over{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+#over svg{position:absolute;inset:0;width:100%;height:100%}
+#over path{fill:none;stroke:#ffffff66;stroke-width:1}
+#over circle{fill:#fff}
+.tag{position:absolute;left:0;top:0;pointer-events:auto;min-height:44px;width:204px;padding:3px 10px;text-align:left;line-height:1.2;border-radius:6px;background:#10161bcc;transition:background .15s}
+.tag b{display:block;font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tag i{font-style:normal;font-size:13px;color:var(--soft)}
+.tag:hover,.tag.on{background:#2a333c}.tag.on b{color:var(--sel)}
+/* colțurile „L”: decorul ochelarilor și ținta de pe piesa aleasă */
+.ls{position:absolute;pointer-events:none;--s:30px;--w:3px;--c:#fff;background:
+ linear-gradient(var(--c) 0 0) 0 0/var(--s) var(--w),linear-gradient(var(--c) 0 0) 0 0/var(--w) var(--s),
+ linear-gradient(var(--c) 0 0) 100% 0/var(--s) var(--w),linear-gradient(var(--c) 0 0) 100% 0/var(--w) var(--s),
+ linear-gradient(var(--c) 0 0) 0 100%/var(--s) var(--w),linear-gradient(var(--c) 0 0) 0 100%/var(--w) var(--s),
+ linear-gradient(var(--c) 0 0) 100% 100%/var(--s) var(--w),linear-gradient(var(--c) 0 0) 100% 100%/var(--w) var(--s);background-repeat:no-repeat}
+#lock{--c:var(--hot);--s:20px;left:0;top:0}
+#aim{--c:#ffffffb0;--s:12px;--w:2px;left:0;top:0}
+header{grid-column:1/-1;position:relative;z-index:3;display:flex;align-items:center;gap:10px 24px;padding:12px 20px;pointer-events:none}
+header>*{pointer-events:auto}
+h1{font:400 27px/1.05 var(--serif);white-space:nowrap}
+.seg{display:flex;background:#10161bd9;border-radius:9px;padding:3px}
+.seg button{padding:0 15px;border-radius:7px;font-weight:600;font-size:15px;color:var(--soft);min-height:44px;white-space:nowrap}
+.seg button[aria-pressed=true]{background:var(--ink);color:#12181d}
+#total{margin-left:auto;text-align:right;line-height:1.1;border-radius:9px;padding:4px 12px;background:#10161bd9}
+#total b{font:400 28px/1 var(--serif);display:block}
+#total span{font-size:13px;color:var(--soft)}
+#stage{position:relative;pointer-events:none;grid-row:2;grid-column:1}
+#stage .ls{inset:4px 20px}
+#osd{position:absolute;left:36px;right:36px;bottom:20px;display:flex;justify-content:center;gap:8px 30px;text-shadow:0 1px 3px #000}
+#osd button{pointer-events:auto;text-align:left;line-height:1.15;padding:2px 6px;border-radius:6px}
+#osd b{display:block;font-size:20px;font-weight:700}
+#osd span{font-size:13px;color:#d5dde3}
+#hint{position:absolute;top:14px;left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 90px);text-align:center;font-size:14px;color:#e6ecf0;background:#10161bd9;border-radius:8px;padding:6px 14px}
+footer{grid-row:3;grid-column:1;position:relative;z-index:3;display:flex;align-items:center;gap:10px 16px;padding:8px 20px 14px;flex-wrap:wrap}
+.btn{padding:0 15px;border-radius:9px;background:var(--up);font-weight:600;font-size:15px;white-space:nowrap}
+.btn:hover{background:#2f3943}.btn:disabled{opacity:.4;cursor:default}
+.btn.go{background:var(--hot);color:#1c0f05}.btn.go:hover{background:#ffa060}
+#exp{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--soft);margin-inline:auto}
+input[type=range]{appearance:none;width:170px;height:44px;background:none;margin:0;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:4px;background:#ffffff55;border-radius:2px}
+input[type=range]::-moz-range-track{height:4px;background:#ffffff55;border-radius:2px}
+input[type=range]::-webkit-slider-thumb{appearance:none;width:22px;height:22px;margin-top:-9px;border-radius:50%;background:var(--ink);border:0}
+input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;background:var(--ink);border:0}
+#chips{display:none}
+/* panoul */
+#panel{grid-row:2/4;grid-column:2;width:var(--p);z-index:4;background:var(--pan);border-radius:14px;margin:4px 14px 14px 0;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 12px 40px #0008}
+#phead{display:flex;align-items:flex-start;gap:8px;padding:14px 8px 8px 20px}
+#phead div{flex:1}
+#phead p{font-size:14px;color:var(--soft)}
+#phead h2{font:400 24px/1.12 var(--serif);overflow-wrap:anywhere}
+.x{width:44px;flex:none;border-radius:9px;font-size:0;display:grid;place-items:center}.x:hover{background:var(--up)}
+.x svg{width:18px;stroke:currentColor;stroke-width:2;fill:none}
+#pbody{overflow-y:auto;padding:4px 20px 20px;flex:1;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#ffffff33 transparent}
+#ptabs{margin:0 20px 10px;background:var(--bg)}#ptabs button{flex:1}
+.pic{display:block;width:100%;aspect-ratio:16/10;object-fit:contain;background:#fff;border-radius:10px}
+.cost{display:flex;align-items:baseline;flex-wrap:wrap;gap:0 10px;margin:14px 0 10px}
+.cost b{font:400 32px/1.1 var(--serif)}.cost span{color:var(--soft);font-size:15px}
+.shop{display:flex;align-items:center;justify-content:center;min-height:48px;border-radius:9px;background:var(--hot);color:#1c0f05;font-weight:700;text-decoration:none;padding:4px 14px;text-align:center}
+.shop:hover{background:#ffa060}
+.alt{display:block;font-size:14px;color:var(--soft);padding:12px 0 0}
+.note{margin:14px 0}
+.big{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:10px;margin:14px 0}
+.big div{background:var(--up);border-radius:9px;padding:10px 12px;font-size:13px;color:var(--soft);line-height:1.25}
+.big b{display:block;font-size:20px;color:var(--ink)}
+dl{border-top:1px solid var(--line)}
+dl div{display:grid;grid-template-columns:minmax(0,9fr) minmax(0,11fr);gap:12px;padding:8px 0;border-bottom:1px solid var(--line);font-size:15px}
+dt{color:var(--soft)}dd{font-weight:500}
+.qty{display:flex;align-items:center;gap:6px;margin:14px 0 0;font-weight:600}.qty span{flex:1}
+.qty button{width:44px;border-radius:9px;background:var(--up);font-size:22px;line-height:1}.qty output{min-width:34px;text-align:center;font-size:18px}
+.what{font-size:15px;color:var(--soft);margin:0 0 14px}
+.list{display:grid;gap:6px}
+.opt{display:grid;grid-template-columns:72px minmax(0,1fr) auto;gap:12px;align-items:center;width:100%;text-align:left;padding:6px 12px 6px 6px;border-radius:10px;background:var(--up);line-height:1.25}
+.opt:hover{background:#2f3943}
+.opt img{width:72px;height:54px;object-fit:contain;background:#fff;border-radius:7px;display:block}
+.opt b{font-weight:600;font-size:15px;display:block}.opt small{font-size:13px;color:var(--soft);display:block}
+.opt em{font-style:normal;text-align:right;font-weight:700;font-size:15px;white-space:nowrap}.opt em small{font-weight:500}
+.opt[aria-current]{box-shadow:inset 0 0 0 2px var(--hot)}
+.sort{display:flex;align-items:center;justify-content:space-between;font-size:14px;color:var(--soft);margin-bottom:8px}
+select{background:var(--up);border-radius:9px;padding:0 10px;font-size:16px}
+details{margin-top:14px}summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600;font-size:15px;color:var(--soft)}
+summary::before{content:'';width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(-45deg);margin:0 12px 0 4px}details[open] summary::before{transform:rotate(45deg)}
+details>p{font-size:14px;color:var(--soft);margin-bottom:10px}
+.why{grid-column:1/-1;font-size:13px;color:var(--soft);padding-left:6px}
+.grp{margin:18px 0 0}.grp h3{display:flex;justify-content:space-between;gap:10px;font-size:17px;font-weight:700;padding-bottom:6px;border-bottom:1px solid #ffffff55}
+.grp li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px;padding:9px 0;border-bottom:1px solid var(--line);font-size:15px}
+.grp li a{text-decoration-color:#ffffff66;text-underline-offset:3px;padding:3px 0}.grp li a:hover{text-decoration-color:var(--hot)}
+.grp li span{font-weight:600;white-space:nowrap;padding:3px 0}.grp p{font-size:14px;color:var(--soft);padding:8px 0}
+.sum{display:grid;gap:4px;font-size:15px}.sum div{display:flex;justify-content:space-between;gap:12px}.sum div:last-child{font-weight:700;font-size:19px;padding-top:6px}
+.bar{display:grid;grid-template-columns:104px minmax(0,1fr) 56px;gap:10px;align-items:center;font-size:14px;padding:4px 0}.bar i{display:block;height:12px;border-radius:2px;background:#8fb6c8}.bar span:last-child{text-align:right}
+.steps{display:flex;gap:4px;margin:2px 0 14px}.steps i{flex:1;height:4px;border-radius:2px;background:#ffffff30}.steps i.on{background:var(--hot)}
+.step p+p,.step ul{margin-top:10px}.step li{padding-left:18px;position:relative;margin:7px 0}.step li::before{content:'';position:absolute;left:2px;top:.62em;width:6px;height:6px;background:var(--hot)}
+#pfoot{display:flex;gap:10px;padding:12px 20px 16px;border-top:1px solid var(--line)}#pfoot>*{flex:1}
+#toast{position:absolute;z-index:6;left:50%;top:86px;transform:translateX(-50%);background:var(--ink);color:#12181d;border-radius:9px;padding:9px 16px;font-weight:600;font-size:15px;max-width:min(92vw,520px);text-align:center;pointer-events:none}
+#load{position:absolute;inset:0;display:grid;place-content:center;text-align:center;gap:6px;padding:24px;color:var(--soft)}
+@media(max-width:1180px){:root{--p:352px}.tag{width:164px}#osd{gap:6px 16px}}
+@media(max-width:940px){
+ #app{grid-template-columns:minmax(0,1fr)}
+ header{flex-wrap:wrap;padding:10px 14px 4px;gap:8px 10px}h1{font-size:23px;flex:1}#presets{order:3}#views{order:4;margin-left:auto}#total b{font-size:23px}
+ .seg button{padding:0 11px;font-size:14px}
+ #stage .ls{inset:4px 12px}#osd{left:18px;right:18px;bottom:12px;justify-content:space-between;gap:4px}#osd b{font-size:17px}#hint{top:10px}
+ .tag,#over svg{display:none}
+ footer{padding:6px 14px 12px;gap:8px}#exp{margin:0;flex:1}#exp input{flex:1;width:60px}
+ #chips{display:flex;gap:8px;overflow-x:auto;flex:1 0 100%;scrollbar-width:none}#chips button{flex:none;padding:0 14px;background:var(--up);border-radius:22px;font-weight:600;font-size:14px}#chips [aria-pressed=true]{background:var(--hot);color:#1c0f05}
+ #panel{grid-area:auto;position:absolute;left:0;right:0;bottom:0;width:auto;height:60%;margin:0;border-radius:16px 16px 0 0}
+ body.open footer,body.open #osd,body.open #hint{visibility:hidden}
+ .pic{aspect-ratio:2/1}
+}
+@media(max-width:400px){h1{font-size:20px}#total{padding:4px 8px}header{gap:8px 6px}}
+@media(max-width:620px){#toast{width:max-content}#views{margin:0;flex:1 0 100%}#presets{flex:1 0 100%}.seg button{flex:1;padding:0 4px}#osd .opt2{display:none}.btn{padding:0 12px;font-size:14px}#exp span{display:none}body.open #presets,body.open #views{display:none}#panel{height:64%}}
+@media(max-height:620px) and (min-width:941px){#hint{display:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main id="app">
+  <canvas id="scene" tabindex="0" aria-label="Modelul 3D al dronei. Trage ca să rotești, apasă pe o piesă ca să o vezi."></canvas>
+  <div id="load"><strong>Se pregătește atelierul</strong><span id="loadtext">Se încarcă piesele și modelul 3D…</span></div>
+  <div id="over"><svg aria-hidden="true"></svg><div id="tags"></div><div id="aim" class="ls" hidden></div><div id="lock" class="ls" hidden></div></div>
+  <header>
+    <h1>Atelier dronă FPV</h1>
+    <div class="seg" id="presets" role="group" aria-label="Builduri gata făcute">
+      <button data-p="eco">Economic</button><button data-p="med">Mediu</button><button data-p="pre">Premium</button>
+    </div>
+    <div class="seg" id="views" role="group" aria-label="Ce vezi pe masă">
+      <button data-v="drona">Drona</button><button data-v="sol">La sol</button><button data-v="unelte">Unelte</button>
+    </div>
+    <button id="total" aria-label="Deschide lista de cumpărături"><b></b><span></span></button>
+  </header>
+  <section id="stage" aria-label="Estimări de zbor">
+    <div class="ls"></div>
+    <p id="hint">Trage ca să rotești, apasă pe o piesă ca să o schimbi.</p>
+    <div id="osd"></div>
+  </section>
+  <footer>
+    <nav id="chips" aria-label="Piese"></nav>
+    <button class="btn" id="undo" disabled>Anulează</button>
+    <label id="exp"><span>Montată</span><input type="range" id="explode" min="0" max="100" value="100" aria-label="Cât de desfăcută e drona"><span>Desfăcută</span></label>
+    <button class="btn" id="build">Asamblare</button>
+    <button class="btn go" id="buy">Cumpărături</button>
+  </footer>
+  <aside id="panel" hidden aria-live="polite">
+    <div id="phead"><div><p></p><h2 tabindex="-1"></h2></div><button class="x" id="close">Închide<svg viewBox="0 0 18 18" aria-hidden="true"><path d="M3 3l12 12M15 3L3 15"/></svg></button></div>
+    <div class="seg" id="ptabs" role="group" aria-label="Detalii sau alternative"><button data-t="info">Detalii</button><button data-t="swap">Schimbă</button></div>
+    <div id="pbody"></div>
+    <div id="pfoot"></div>
+  </aside>
+  <div id="toast" role="status" hidden></div>
+</main>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script type="module" src="app.js"></script>
+</body>
+</html>
