@@ -1,15 +1,17 @@
 """Verifică în PDF-ul randat că fiecare cuvânt stă într-un chenar, cu margine."""
 import re
 import subprocess
+import sys
 from pathlib import Path
 
 from pptx import Presentation
 
 HERE = Path(__file__).parent
 MARGIN = 0.1  # inch
+NAME = sys.argv[1] if len(sys.argv) > 1 else "drona-fpv-5-inch"
 
-prs = Presentation(HERE / "drona-fpv-5-inch.pptx")
-xml = subprocess.run(["pdftotext", "-bbox", str(HERE / "drona-fpv-5-inch.pdf"), "-"],
+prs = Presentation(HERE / f"{NAME}.pptx")
+xml = subprocess.run(["pdftotext", "-bbox", str(HERE / f"{NAME}.pdf"), "-"],
                      capture_output=True, text=True, check=True).stdout
 pages = re.findall(r"<page [^>]*>(.*?)</page>", xml, re.S)
 assert len(pages) == len(prs.slides)
