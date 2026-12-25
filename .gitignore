@@ -1,1 +1,7 @@
 __pycache__/
+# conținut de la terți (poze) și fișiere generate: rămân în afara depozitului public
+prezentare/foto/
+prezentare/piese/
+prezentare/*.pptx
+prezentare/*.pdf
+prezentare/*.png
