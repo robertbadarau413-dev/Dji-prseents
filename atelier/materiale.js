@@ -100,7 +100,7 @@ export function mat(color, tex = 'plastic', rough = .6, metal = 0, o = {}) {
   const key = [color, tex, rough, metal, JSON.stringify(o)].join('|'); if (store.has(key)) return store.get(key);
   const { sss, rim, coat, bump = 1, ...rest } = o, m = new THREE[coat ? 'MeshPhysicalMaterial' : 'MeshStandardMaterial']({ color, metalness: metal, roughness: Math.min(1, tex ? rough / .78 : rough), ...rest });
   if (coat) { m.clearcoat = coat; m.clearcoatRoughness = .12; }
-  m.userData = { sss, rim, tex, bump, rough }; finish(m); store.set(key, m); return m;
+  m.userData = { sss, rim, tex, bump, rough, plain: !coat && !Object.keys(rest).length }; finish(m); store.set(key, m); return m;
 }
 /** Leagă un material făcut din afară (etichete, ecrane) la aceleași efecte. */
 export function finish(m) {
@@ -111,7 +111,32 @@ function dress(m) {
   const t = maps(tex); m.normalMap = textured ? t.normalMap : null; m.roughnessMap = textured ? t.roughnessMap : null; if (t.map) m.map = t.map;
   if (textured) m.normalScale.set(bump, bump); m.roughness = textured ? Math.min(1, rough / .78) : rough; m.needsUpdate = true;
 }
-export function setTextures(on) { if (textured !== on) { textured = on; store.forEach(dress); } }
+export function setTextures(on) { if (textured !== on) { textured = on; GAIN.value = on ? 1 / .78 : 1; store.forEach(dress); } }
+
+/* ---------- piese unite: materialele care diferă doar prin culoare și luciu se desenează dintr-o dată ----------
+   Fiecare vârf ține numărul materialului lui, iar shaderul ia culoarea, rugozitatea, metalul și lumina dintr-un tabel. */
+const SIZE = 1024, table = new Float32Array(SIZE * 8), TABLE = new THREE.DataTexture(table, SIZE, 2, THREE.RGBAFormat, THREE.FloatType), rows = new Map(), joined = new Map(), GAIN = { value: 1 / .78 }, ONE = { value: 1 };
+/** Întoarce materialul comun și rândul din tabel, sau null dacă materialul trebuie să rămână separat. */
+export function join(m) {
+  const u = m.userData; if (!u.plain) return null;
+  const row = [m.color.r, m.color.g, m.color.b, u.rough, m.metalness, u.sss || 0, u.rim ?? 1, u.tex ? u.bump : 1], key = row.join(); let id = rows.get(key);
+  if (id === undefined) { id = rows.size; if (id >= SIZE) return null; rows.set(key, id); table.set(row.slice(0, 4), id * 4); table.set(row.slice(4), (SIZE + id) * 4); TABLE.needsUpdate = true; }
+  const k = [u.tex, m.envMap?.uuid, m.envMapIntensity].join(); let j = joined.get(k);
+  if (!j) {
+    j = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 1, envMap: m.envMap, envMapIntensity: m.envMapIntensity }); j.userData = { tex: u.tex, rough: 1, bump: 1, joined: true }; finish(j);
+    j.onBeforeCompile = patchJoined; j.customProgramCacheKey = () => 'atelier-unit'; joined.set(k, j);
+  }
+  return { id, m: j };
+}
+function patchJoined(shader) {
+  const swap = (chunk, a, b) => THREE.ShaderChunk[chunk].replace(a, b);
+  Object.assign(shader.uniforms, { uRim: FX.rim, uSss: FX.sss, uTable: { value: TABLE }, uGain: this.userData.tex ? GAIN : ONE });
+  shader.vertexShader = shader.vertexShader.replace('void main() {', `attribute float aRow; uniform highp sampler2D uTable; flat varying vec4 vA; flat varying vec4 vB;
+void main() { vA = texelFetch(uTable, ivec2(int(aRow + .5), 0), 0); vB = texelFetch(uTable, ivec2(int(aRow + .5), 1), 0);`);
+  shader.fragmentShader = shader.fragmentShader.replace('void main() {', 'uniform float uRim; uniform float uSss; uniform float uGain; flat varying vec4 vA; flat varying vec4 vB;\n#define mSss vB.y\n#define mRim vB.z\nvoid main() {')
+    .replace('#include <color_fragment>', 'diffuseColor.rgb *= vA.rgb;').replace('#include <roughnessmap_fragment>', swap('roughnessmap_fragment', '= roughness;', '= min(1., vA.w * uGain);'))
+    .replace('#include <metalnessmap_fragment>', swap('metalnessmap_fragment', '= metalness;', '= vB.x;')).replace('#include <normal_fragment_maps>', swap('normal_fragment_maps', '*= normalScale;', '*= vB.w;')).replace('#include <opaque_fragment>', GLOW);
+}
 
 /* ---------- umbre moi: penumbra crește cu distanța dintre obiect și masă ---------- */
 const chunk = THREE.ShaderChunk.shadowmap_pars_fragment;

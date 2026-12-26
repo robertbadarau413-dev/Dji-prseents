@@ -270,7 +270,7 @@ function setHTML() {
   const e = effects(), lack = missing(B()).filter((s) => FLYING.includes(s.id)).map(nm);
   return `<div class="set"><div class="two" style="margin:0"><button class="btn go" data-do="lib">Builduri gata făcute</button><button class="btn" data-do="saved">Buildurile mele</button><button class="btn" data-do="build" ${lack.length ? 'disabled' : ''}>Asamblare pas cu pas</button><button class="btn" data-do="buy">Listă de cumpărături</button><button class="btn" data-do="center">Recentrează</button><button class="btn" data-do="undo" ${past.length ? '' : 'disabled'}>Anulează ultima</button></div>
     ${lack.length ? `<p>Pentru asamblare pune întâi: ${esc(andList(lack))}.</p>` : ''}
-    <h3>Pe ecran</h3>${small() ? '' : swHTML('tags', 'Etichete pe piese', '', gfx.tags)}${swHTML('pulse', 'Pulsare la piesele lipsă', 'Oprită, rămâne doar conturul punctat', gfx.pulse !== false)}
+    <h3>Pe ecran</h3>${small() ? '' : swHTML('tags', 'Etichete pe piese', '', gfx.tags)}${swHTML('pulse', 'Arată piesele lipsă', 'Contur punctat, siluetă și plus. Oprit, nu se vede nimic în locul lor', gfx.pulse !== false)}
     <h3>Grafică</h3>${segHTML('g', LNAMES, gfx.level)}<p>${gfx.level === 'auto' ? `Acum: ${LNAMES[auto].toLowerCase()}. Scade singură dacă imaginea se mișcă greu.` : gfx.level === 'own' ? 'Alegerea ta de mai jos.' : gfx.level === 'high' ? 'Toate efectele, la rezoluție maximă.' : gfx.level === 'mid' ? 'Fără ocluzie ambientală, care cere cel mai mult.' : 'Cea mai fluidă, potrivită pentru telefoane mai vechi.'}</p>
     ${EFFECTS.map(([k, t, d]) => swHTML(k, t, d, e[k])).join('')}${deskHTML()}</div>`;
 }
@@ -310,7 +310,7 @@ function roll(n) { const el = $('total').querySelector('b'), from = rollN ?? n, 
 const slideSegs = () => { for (const s of document.querySelectorAll('.seg[data-to]')) if (s.style.getPropertyValue('--i') !== s.dataset.to) { void s.offsetWidth; s.style.setProperty('--i', s.dataset.to); } };
 function render(fresh) {
   const b = B(), t = T(), f = flight(b), lack = missing(b).filter((s) => [...FLYING, 'goggles', 'radio'].includes(s.id)).map(nm), D = document.body.classList;
-  D.toggle('open', !!S.panel); D.toggle('still', gfx.pulse === false); D.toggle('dr', S.view === 'drona' && step < 0); $('panel').inert = !S.panel; $('set').setAttribute('aria-expanded', S.panel === 'set');
+  D.toggle('open', !!S.panel); scene?.ghosts(gfx.pulse !== false); D.toggle('dr', S.view === 'drona' && step < 0); $('panel').inert = !S.panel; $('set').setAttribute('aria-expanded', S.panel === 'set');
   $('total').querySelector('span').textContent = t.left < t.all ? `de plătit din ${lei(t.all)}` : innerWidth > 1240 ? `Drona ${lei(t.drona)}, la sol ${lei(t.sol)}, unelte ${lei(t.unelte)}` : `din care drona ${lei(t.drona)}`; roll(t.left);
   const a = f && advice(b, S.q), osd = (v, k, c = '') => `<button class="${c}"><b>${v}</b><span>${k}</span></button>`;
   $('osd').innerHTML = S.view !== 'drona' || step >= 0 ? '' : lack.length ? `<button data-warn="1"><b>Nu poți zbura încă</b><span>lipsesc: ${esc(lack.length > 4 ? `${lack.length} piese` : andList(lack))}</span></button>` : osd(`${fmt(f.vmax, 0)} km/h`, 'viteză maximă') + osd(accel(f), '0–100 km/h', 'opt2') + osd(small() ? clock(f.free) : mins(f.free), 'freestyle') + osd(`${fmt(f.g, 0)} g`, 'gata de zbor') + osd(`${fmt(f.ratio)} : 1`, 'forță / greutate', 'opt2') + osd(up1(a.level), 'pentru cine e');
@@ -343,10 +343,18 @@ function drawPanel(b, fresh) {
     html(`<div class="steps">${all.map((_, i) => `<i class="${i <= step ? 'on' : ''}"></i>`).join('')}</div><div class="step"><p>${esc(c.p)}</p><ul>${c.l.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>`);
     $('pfoot').innerHTML = `<button class="btn" id="prev" ${step ? '' : 'disabled'}>Înapoi</button><button class="btn go" id="next">${step < all.length - 1 ? 'Pasul următor' : 'Închide'}</button>`;
   }
+  if (s && fresh) nearby(s, b[k]);
   if (fresh) { // conținutul nou urcă pe rând, doar la deschidere sau la schimbarea filei
     body.classList.remove('in'); void body.offsetWidth; const kids = [...body.children].flatMap((x) => (x.matches('.list,.set') ? [...x.children] : [x])); kids.forEach((x, i) => x.style.setProperty('--k', Math.min(i, 9))); body.classList.add('in'); clearTimeout(drawPanel.t); drawPanel.t = setTimeout(() => body.classList.remove('in'), 1400);
   }
 }
+
+/** Cele șase piese potrivite cu preț apropiat se construiesc din timp, ca schimbarea să nu sacadeze. */
+function nearby(s, cur) {
+  const b = B(), ok = parts.filter((p) => p.slot === s.id && p.id !== cur?.id && !clashes(s.id, p, b).length).sort((x, y) => Math.abs(x.lei - (cur?.lei || 0)) - Math.abs(y.lei - (cur?.lei || 0)));
+  scene?.prepare(ok.slice(0, 6).map((p) => [s.id, get(p.id)]));
+}
+$('pbody').addEventListener('pointerover', (e) => { const p = byId[e.target.closest?.('.opt[data-id]')?.dataset.id]; if (p && nearby.last !== p.id) { nearby.last = p.id; scene?.prepare([[p.slot, get(p.id)]], true); } });
 
 /* ---------- etichete și siluete peste scenă ---------- */
 /** Piesele scoase: un contur pentru fiecare, păstrat între cadre ca pulsul să nu o ia de la capăt. */
@@ -461,7 +469,7 @@ async function start(data) {
     const [{ createScene }] = await Promise.all([import('./scena.js'), Promise.race([Promise.all(['600', '700', '800', 'italic 800'].map((w) => document.fonts.load(`${w} 20px Figtree`))), new Promise((ok) => setTimeout(ok, 2500))])]);
     scene = createScene($('scene'), { onPick: (s) => { if (step >= 0) return; s ? openPanel(s, S.panel === s ? S.tab : 'info') : S.panel && !small() ? closePanel() : 0; }, onWall: (id) => { openId = id; if (S.view !== 'perete') setView('perete'); showSaved(); }, onHover: (s) => { if (hover !== s) { hover = s; for (const t of $('tags').children) t.classList.toggle('hot', t.dataset.s === s); } }, onFrame: overlay, onSlow });
     scene.fx(effects()); scene.inset(insets(), true); scene.explode(S.explode / 100); scene.view(S.view); scene.build(shown(), S.q.battery); scene.reset();
-    $('load').hidden = true; render();
+    scene.ghosts(gfx.pulse !== false); await scene.ready(); $('load').hidden = true; render();
   } catch (err) {
     console.error(err); $('loadtext').textContent = 'Modelul 3D nu pornește în acest browser. Piesele, prețurile și lista merg în continuare.';
     $('chips').style.display = 'flex'; $('chips').style.flexWrap = 'wrap';

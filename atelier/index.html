@@ -73,7 +73,7 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;bac
 /* piesele scoase: siluetă încețoșată, contur punctat care pulsează și un plus */
 #over .fog{fill:#ffb98a;fill-opacity:.4;stroke:none;filter:blur(9px)}
 #over .dots{fill:none;stroke:#ffc59e;stroke-width:3.2;stroke-linecap:round;stroke-dasharray:.1 9.5}
-#over .pulse{animation:pulse 1.7s ease-in-out infinite}body.still #over .pulse,body.still .plus::before{animation:none;opacity:.8}
+#over .pulse{animation:pulse 1.7s ease-in-out infinite}
 @keyframes pulse{0%,100%{opacity:.42}50%{opacity:1}}
 .plus{position:absolute;left:-22px;top:-22px;width:44px;height:44px;border-radius:50%;pointer-events:auto;font-size:0;display:grid;place-items:center}
 .plus::before{content:'';width:32px;height:32px;border-radius:50%;background:linear-gradient(#1c0f05 0 0) 50%/14px 3px,linear-gradient(#1c0f05 0 0) 50%/3px 14px,var(--hot);background-repeat:no-repeat;box-shadow:0 2px 10px #0009;animation:beat 1.7s ease-in-out infinite}

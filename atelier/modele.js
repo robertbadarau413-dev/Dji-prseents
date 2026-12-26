@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { mat, maps, finish, canvasTexture } from './materiale.js';
+import { mat, maps, finish, canvasTexture, join } from './materiale.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2, FONT = 'Figtree, system-ui, sans-serif';
 
@@ -77,15 +77,17 @@ export function bake(root) {
     if (!o.isMesh) return;
     const mx = inv.clone().multiply(o.matrixWorld), g = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()).applyMatrix4(mx), p = g.attributes.position, m = Array.isArray(o.material) ? o.material[0] : o.material;
     if (!g.attributes.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(p.count * 2, 2));
-    for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
+    for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k) && !(k === 'aRow' && m.userData.joined)) g.deleteAttribute(k);
     const uv = g.attributes.uv, n = g.attributes.normal;
     if (mx.determinant() < 0) for (let i = 0; i < p.count; i += 3) for (const a of [p, n, uv]) for (let c = 0; c < a.itemSize; c++) { const x = a.getComponent(i + 1, c); a.setComponent(i + 1, c, a.getComponent(i + 2, c)); a.setComponent(i + 2, c, x); }
     if (m.userData.tex) for (let i = 0; i < p.count; i += 3) {
       A.fromBufferAttribute(p, i); B.fromBufferAttribute(p, i + 1).sub(A); C.fromBufferAttribute(p, i + 2).sub(A); B.cross(C); const x = Math.abs(B.x), y = Math.abs(B.y), z = Math.abs(B.z);
       for (let k = i; k < i + 3; k++) { const X = p.getX(k), Y = p.getY(k), Z = p.getZ(k); y >= x && y >= z ? uv.setXY(k, X, Z) : x >= z ? uv.setXY(k, Z, Y) : uv.setXY(k, X, Y); }
     }
-    g.clearGroups(); (by.get(m) || by.set(m, []).get(m)).push(g);
+    const j = join(m), to = j ? j.m : m; if (j) g.setAttribute('aRow', new THREE.Float32BufferAttribute(new Float32Array(p.count).fill(j.id), 1));
+    g.clearGroups(); g.userData = { order: m.id }; (by.get(to) || by.set(to, []).get(to)).push(g);
   });
+  for (const list of by.values()) list.sort((a, b) => a.userData.order - b.userData.order); // aceeași ordine de desenare ca atunci când erau separate
   const out = new THREE.Group();
   for (const [m, list] of by) { const o = new THREE.Mesh(list.length > 1 ? mergeGeometries(list) : list[0], m); o.castShadow = !m.transparent || m.opacity > .6; o.receiveShadow = true; out.add(o); }
   return out;

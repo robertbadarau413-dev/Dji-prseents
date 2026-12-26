@@ -36,7 +36,7 @@ const MIRROR = {
 
 export function createScene(canvas, { onPick, onHover, onFrame, onSlow, onWall }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true, powerPreference: 'high-performance' });
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false; // umbrele se refac doar când se mișcă ceva: vezi moved()
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(34, 1, .04, 60);
   const pm = new THREE.PMREMGenerator(renderer), env = pm.fromScene(new RoomEnvironment(), .04).texture; scene.environment = env; scene.environmentIntensity = .5;
   const sun = new THREE.DirectionalLight('#fff0da', 2.7), rim = new THREE.DirectionalLight('#bdd2e4', 1.2);
@@ -103,7 +103,7 @@ export function createScene(canvas, { onPick, onHover, onFrame, onSlow, onWall }
   }
   function setFx(next) {
     fx = { ...fx, ...next }; FX.rim.value = fx.rim ? 1 : 0; FX.sss.value = fx.sss ? 1 : 0; setTextures(!!fx.tex); mirror.visible = !!fx.mirror; sun.castShadow = !!fx.shadow;
-    renderer.toneMapping = fx.aces ? THREE.ACESFilmicToneMapping : THREE.NeutralToneMapping; renderer.toneMappingExposure = fx.aces ? .82 : .7; renderer.setPixelRatio(Math.min(devicePixelRatio, fx.px)); warm = 0; layout();
+    renderer.toneMapping = fx.aces ? THREE.ACESFilmicToneMapping : THREE.NeutralToneMapping; renderer.toneMappingExposure = fx.aces ? .82 : .7; renderer.setPixelRatio(Math.min(devicePixelRatio, fx.px)); warm = 0; stamp = []; layout();
   }
 
   /* ---------- conturul piesei alese: o siluetă puțin mai mare, desenată doar în afara piesei ---------- */
@@ -123,6 +123,42 @@ export function createScene(canvas, { onPick, onHover, onFrame, onSlow, onWall }
   let pieces = [], explode = 1, ex = calm ? 1 : 0, exV = 0, step = null, view = 'drona', inset = { l: 0, r: 0, t: 0, b: 0 }, size = [1, 1], dirty = 2, picked = null, close = null, warm = 0, slow = 0, busy = 0, later = null, sel = null, hot = null, probe = null, first = true;
   const clouds = new Map();
   const wake = () => { dirty = 3; };
+
+  /* ---------- ce se repetă (motoare, elice, baterii) se desenează dintr-o singură comandă ---------- */
+  const crowds = new THREE.Group(); let stamp = [], hold = true, veil = true; scene.add(crowds);
+  function gather() {
+    for (const c of crowds.children) c.dispose(); crowds.clear(); const by = new Map(); stamp = [];
+    for (const p of pieces) if (!p.ghost) p.inner.traverse((o) => { if (!o.isMesh || o.material.transparent) return; o.layers.set(0); const k = o.geometry.id + '|' + o.material.id; (by.get(k) || by.set(k, []).get(k)).push([o, p]); });
+    for (const list of by.values()) if (list.length > 1) {
+      const [o] = list[0], c = new THREE.InstancedMesh(o.geometry, o.material, list.length); c.castShadow = o.castShadow; c.receiveShadow = o.receiveShadow; c.userData.list = list; crowds.add(c);
+      for (const [q] of list) q.layers.set(1); // originalul rămâne pentru atingeri și contur, dar nu se mai desenează
+    }
+  }
+  /** Adevărat dacă s-a mișcat ceva ce lasă umbră, sau lumina. Rotirea camerei nu schimbă umbrele. */
+  function moved(lit) {
+    const now = [lit, sun.position.x, sun.position.y, sun.position.z, sun.target.position.x, sun.target.position.y, sun.target.position.z];
+    for (const p of pieces) now.push(p.obj.visible ? 1 : 0, p.obj.position.x, p.obj.position.y, p.obj.position.z, p.obj.scale.x, p.spin ? p.spin.rotation.y : 0);
+    for (const h of hung.values()) now.push(h.g.position.x, h.g.position.y, h.g.scale.x);
+    if (now.length === stamp.length && now.every((v, i) => v === stamp[i])) return false; stamp = now; return true;
+  }
+  function settle() {
+    root.updateMatrixWorld(true);
+    for (const c of crowds.children) { let n = 0; for (const [o, p] of c.userData.list) if (p.obj.visible) c.setMatrixAt(n++, o.matrixWorld); c.count = n; c.visible = n > 0; c.instanceMatrix.needsUpdate = true; if (n) c.computeBoundingSphere(); }
+  }
+  /** Înainte de primul cadru: compilează toate materialele și trimite plăcii video toate piesele, în spatele ecranului de pornire. */
+  async function ready() {
+    try {
+      for (const t of [composer ? composer.readBuffer : null, fx.mirror ? mirror.getRenderTarget() : undefined]) if (t !== undefined) { renderer.setRenderTarget(t); await Promise.race([renderer.compileAsync(scene, camera), new Promise((ok) => setTimeout(ok, 8000))]); }
+      renderer.setRenderTarget(null); const cut = []; scene.traverse((o) => { if (o.frustumCulled) { cut.push(o); o.frustumCulled = false; } });
+      setHulls('frame'); aim(); settle(); renderer.shadowMap.needsUpdate = true; camera.updateMatrixWorld(); composer ? composer.render(0) : renderer.render(scene, camera);
+      for (const o of cut) o.frustumCulled = true; setHulls(sel);
+    } catch (e) { console.warn(e); renderer.setRenderTarget(null); }
+    stamp = []; hold = false; last = performance.now(); wake();
+  }
+  // piesele pe care e probabil să le alegi se construiesc din timp, câte una, când atelierul stă pe loc
+  let plans = [], planned = false; const idle = (f) => (window.requestIdleCallback ? requestIdleCallback(f, { timeout: 1500 }) : setTimeout(f, 60));
+  function plan() { planned = false; if (!plans.length) return; if (!hold && busy <= 0 && !glide && !ask && !fingers.size) { const [slot, p] = plans.shift(); for (const o of Object.values(model(slot, p))) o?.traverse?.((m) => m.material?.map && renderer.initTexture(m.material.map)); } if (plans.length) { planned = true; idle(plan); } }
+  function prepare(list, now) { plans = now ? [...list, ...plans] : [...list]; if (!planned && plans.length) { planned = true; idle(plan); } }
   /** Câteva sute de puncte de pe suprafața piesei: din ele se desenează conturul când piesa lipsește. */
   function cloud(id, obj) {
     if (clouds.has(id)) return clouds.get(id); const pts = []; obj.updateMatrixWorld(true); let n = 0; obj.traverse((o) => { if (o.isMesh) n += o.geometry.attributes.position.count; });
@@ -165,7 +201,7 @@ export function createScene(canvas, { onPick, onHover, onFrame, onSlow, onWall }
       if (was) { p.off = was.off.clone(); p.at = was.at.clone(); p.mv = was.home.equals(s.home) ? null : { h: p.at.clone(), o: p.off.clone(), k: calm ? 1 : 0 }; die(was); next.push(was); } holder.userData.piece = p; root.add(holder); next.push(p); change = true;
     }
     for (const p of old.values()) { die(p); next.push(p); change = true; }
-    pieces = next.filter((p) => p.obj.parent); if (change && !calm) busy = first ? DUR * 1.1 : DUR; first = false; setHulls(sel); wake();
+    pieces = next.filter((p) => p.obj.parent); if (change && !calm) busy = first ? DUR * 1.1 : DUR; first = false; gather(); setHulls(sel); wake();
   }
   function die(p) { p.dying = true; p.rate = 2 / DUR; p.wait = 0; if (calm || p.ghost) root.remove(p.obj); }
 
@@ -227,11 +263,11 @@ export function createScene(canvas, { onPick, onHover, onFrame, onSlow, onWall }
   function shift(go) { const x = (inset.r - inset.l) / 2, y = (inset.b - inset.t) / 2; if (go && !calm) Object.assign(off, { a: [off.x, off.y], k: 0 }); else Object.assign(off, { x, y, k: 1 }); camera.setViewOffset(size[0], size[1], off.x, off.y, size[0], size[1]); }
 
   /* ---------- atingeri ---------- */
-  const ray = new THREE.Raycaster(), hitAt = (e) => {
+  const ray = new THREE.Raycaster(); ray.layers.enable(1); const hitAt = (e) => {
     const r = canvas.getBoundingClientRect(); ray.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2), camera);
     const up = (h, k) => { let o = h.object; while (o && !o.userData[k]) o = o.parent; return o?.userData[k]; };
     if (view === 'perete') { const h = ray.intersectObjects(wallG.children, true)[0]; return h ? { wall: up(h, 'wall') } : null; }
-    const hits = ray.intersectObjects(pieces.filter((p) => p.show && !p.dying).map((p) => p.obj), true).filter((h) => h.object.material !== maskM && h.object.material !== hullM).map((h) => up(h, 'piece')).filter(Boolean), one = hits.find((p) => !p.ghost) || hits[0];
+    const hits = ray.intersectObjects(pieces.filter((p) => p.show && !p.dying && (veil || !p.ghost)).map((p) => p.obj), true).filter((h) => h.object.material !== maskM && h.object.material !== hullM).map((h) => up(h, 'piece')).filter(Boolean), one = hits.find((p) => !p.ghost) || hits[0];
     if (one) return one; const h = ray.intersectObjects(wallG.children, true)[0]; return h ? { wall: up(h, 'wall') } : null;
   };
   const fingers = new Map(); let down = null, pinch = 0;
@@ -246,7 +282,7 @@ export function createScene(canvas, { onPick, onHover, onFrame, onSlow, onWall }
   canvas.addEventListener('pointerleave', () => { probe = null; hot = null; onHover(null); wake(); });
   canvas.addEventListener('wheel', (e) => { e.preventDefault(); want.z *= Math.exp(clamp(e.deltaY * (e.deltaMode ? 18 : 1), -160, 160) * .0014); wake(); }, { passive: false });
 
-  const corner = V(), here = (p) => p.show && !p.dying && Math.abs(p.obj.position.x / 100 - VIEWS[view]) < 4;
+  const corner = V(), here = (p) => p.show && !p.dying && (veil || !p.ghost) && Math.abs(p.obj.position.x / 100 - VIEWS[view]) < 4;
   /** Dreptunghiul de pe ecran al piesei dintr-un loc: piesa atinsă sau cea mai apropiată de cameră. */
   function rect(slot, list = pieces) {
     const mine = list.filter((p) => p.slot === slot && here(p)); if (!mine.length) return null;
@@ -274,7 +310,7 @@ export function createScene(canvas, { onPick, onHover, onFrame, onSlow, onWall }
 
   let last = performance.now(), drew = false, hullK = 0;
   function tick(now) {
-    requestAnimationFrame(tick);
+    requestAnimationFrame(tick); if (hold) return;
     const raw = now - last, dt = Math.min(.05, raw / 1000), soft = (r) => (calm ? 1 : 1 - Math.exp(-dt * r)); last = now; let moving = false;
     if (drew && ++warm > 10) { slow = slow * .85 + raw * .15; if (slow > 42 && warm > 24) { warm = 0; slow = 0; onSlow?.(); } } else if (!drew) slow = Math.min(slow, 20); drew = false;
     if (probe) { const p = hitAt(probe); probe = null; canvas.style.cursor = p ? 'pointer' : 'grab'; const was = hot; hot = p?.wall ? 'wall:' + p.wall : p?.slot ?? null; if (hot !== was) { onHover(p?.slot ?? null); moving = true; } }
@@ -290,9 +326,9 @@ export function createScene(canvas, { onPick, onHover, onFrame, onSlow, onWall }
       const goalAp = show && !p.dying ? 1 : 0; if (p.wait > 0) { p.wait -= dt; moving = true; } else if (p.ap !== goalAp) { p.ap = calm ? goalAp : clamp(p.ap + Math.sign(goalAp - p.ap) * dt * p.rate, 0, 1); moving = true; if (p.ap === 1) p.rate = 2 / DUR; }
       p.show = show; p.obj.visible = p.ap > 0; const hv = (hot === p.slot || sel === p.slot) && !step ? 1 : 0; if (Math.abs(p.hv - hv) > .004) { p.hv += (hv - p.hv) * soft(9); moving = true; } else p.hv = hv;
       p.obj.position.copy(p.at).addScaledVector(p.off, p.e); if (p.dying) p.obj.position.y += (1 - p.ap) * 14; p.obj.scale.setScalar(Math.max(.001, ease(p.ap)) * (1 + p.hv * (p.key === 'low' || p.key === 'up' ? .025 : .07)));
-      if (p.spin && !p.ghost && !calm && p.e < .01 && (!step || step.fly) && view === 'drona') { p.sp = (p.sp || 0) + ((step?.fly ? 26 : 1.4) - (p.sp || 0)) * soft(2.5); p.spin.rotation.y += p.dirn * dt * p.sp; moving = true; } else p.sp = 0;
+      if (p.spin && !p.ghost && !calm && p.e < .01 && step?.fly && view === 'drona') { p.sp = (p.sp || 0) + (26 - (p.sp || 0)) * soft(2.5); p.spin.rotation.y += p.dirn * dt * p.sp; moving = true; } else p.sp = 0;
     }
-    if (pieces.some((p) => p.dying && p.ap === 0)) pieces = pieces.filter((p) => !(p.dying && p.ap === 0 && (root.remove(p.obj), true)));
+    if (pieces.some((p) => p.dying && p.ap === 0)) { pieces = pieces.filter((p) => !(p.dying && p.ap === 0 && (root.remove(p.obj), true))); gather(); }
     const hk = sel && !step ? 1 : 0; if (Math.abs(hullK - hk) > .004) { hullK += (hk - hullK) * soft(8); moving = true; } hullW.value = 3 * hullK;
     // peretele: câte o dronă nouă pe cadru, ca să nu se oprească imaginea
     if (wallJobs.length && busy <= 0 && !glide) { const x = wallJobs.shift(), g = hang(x); wallG.add(g); hung.set(x.id + x.hash, { g, id: x.id, k: calm ? 1 : 0, hv: 0 }); place(); moving = true; warm = 0; }
@@ -314,6 +350,7 @@ export function createScene(canvas, { onPick, onHover, onFrame, onSlow, onWall }
     const x = eyeT.x, w = clamp(-x / 9, 0, 1), z = WALL * w, lit = mix(2.7, 4.4, w); sun.position.set(x + 2.6, 6 + w, 3.4 + z + w * 2); sun.target.position.set(x, .2 + w * 2.2, z); rim.position.set(x - 4, 2.4, -4); rim.target.position.set(x, 0, 0);
     if (Math.abs(sun.shadow.camera.right - lit) > .01) { Object.assign(sun.shadow.camera, { left: -lit, right: lit, top: lit, bottom: -lit }); sun.shadow.camera.updateProjectionMatrix(); }
     mirror.position.set(x, -.6215, 0); mirror.visible = !!fx.mirror && w < .9; mirror.material.uniforms.uX.value = x;
+    if (moved(lit)) { settle(); renderer.shadowMap.needsUpdate = true; }
     camera.updateMatrixWorld(); composer ? composer.render(dt) : renderer.render(scene, camera); onFrame(rect, ghosts, !!glide && Math.abs(glide.a.t.x - glide.b.t.x) > 1 || !!ask);
   }
   new ResizeObserver(() => { const was = size.join(); layout(); if (size.join() !== was) frameView(true, true); }).observe(canvas);
@@ -321,7 +358,8 @@ export function createScene(canvas, { onPick, onHover, onFrame, onSlow, onWall }
 
   return {
     build(b, n) { sizeNow = b.frame.p.size; const was = build.size; build.size = sizeNow; build(b, n); if (was && was !== sizeNow && view === 'drona') frameView(false, true); },
-    wake, fx: setFx, wall: setWall,
+    wake, fx: setFx, wall: setWall, ready, prepare,
+    ghosts(on) { if (veil !== on) { veil = on; wake(); } },
     explode(v) { explode = v; wake(); },
     view(v, near) { if (view === v && !near && !close) return frameView(false); view = v; picked = null; close = near || null; hot = null; frameView(false); },
     inset(i, instant) { if (['l', 'r', 't', 'b'].every((k) => inset[k] === i[k])) return; inset = i; if (instant) layout(); else { shift(true); place(); } frameView(instant, true); },
