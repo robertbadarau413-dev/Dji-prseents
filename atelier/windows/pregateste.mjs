@@ -26,6 +26,7 @@ for (const [, name, rule] of css.matchAll(/\/\* ([\w-]+) \*\/\s*(@font-face \{[^
 }
 if (!files.size) throw new Error('Fonturile nu s-au descărcat.');
 fs.writeFileSync(path.join(out, 'fonturi/fonturi.css'), sheet);
+fs.copyFileSync(path.join(here, 'icon.png'), path.join(out, 'icon.png'));
 html = html.replace(link[0], '<link href="fonturi/fonturi.css" rel="stylesheet">').replace(/<link rel="preconnect"[^>]*>\s*/g, '').replace(/https:\/\/cdn\.jsdelivr\.net\/npm\/three@[\d.]+\//g, './three/');
 fs.writeFileSync(path.join(out, 'index.html'), html);
 const rest = html.match(/(?:src|href)="https?:[^"]+"/g); if (rest) throw new Error(`Au rămas adrese externe: ${rest}`);
