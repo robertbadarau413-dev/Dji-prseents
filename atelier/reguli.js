@@ -54,7 +54,7 @@ export function fitWith(slot, part, b, parts) {
     if (!bad) return changed;
     const old = nb[bad];
     const cands = parts.filter((p) => p.slot === bad && [...locked].every((l) => !clashes(bad, p, { [l]: nb[l] }).length))
-      .sort((p, q) => clashes(bad, p, nb).length - clashes(bad, q, nb).length || Math.abs(p.lei - old.lei) - Math.abs(q.lei - old.lei));
+      .sort((p, q) => clashes(bad, p, nb).length - clashes(bad, q, nb).length || Math.abs(p.lei - (old?.lei || 0)) - Math.abs(q.lei - (old?.lei || 0)));
     if (!cands.length && !slotOf(bad).opt) return null;
     nb[bad] = cands[0] || null; locked.add(bad); changed.push({ slot: bad, part: nb[bad] });
   }
@@ -63,16 +63,23 @@ export function fitWith(slot, part, b, parts) {
 
 export const count = (s, q) => s.n || q[s.id] || 1;
 export const lineCost = (s, p, q) => (p ? Math.round(p.lei * count(s, q)) : 0);
-export function totals(b, q) {
-  const t = { drona: 0, sol: 0, unelte: 0 };
-  for (const s of SLOTS) t[s.view] += lineCost(s, b[s.id], q);
+/** Câte bucăți ai deja din piesa aleasă și cât mai ai de plătit pentru rest. */
+export const owned = (s, p, q, have) => (p ? Math.min(count(s, q), have?.[p.id] || 0) : 0);
+export const lineLeft = (s, p, q, have) => { const h = owned(s, p, q, have); return !p ? 0 : h ? Math.round(p.lei * (count(s, q) - h)) : lineCost(s, p, q); };
+export function totals(b, q, have) {
+  const t = { drona: 0, sol: 0, unelte: 0, left: 0 };
+  for (const s of SLOTS) { t[s.view] += lineCost(s, b[s.id], q); t.left += lineLeft(s, b[s.id], q, have); }
   t.all = t.drona + t.sol + t.unelte;
   return t;
 }
+/** Fără acestea drona nu se ridică de la sol. */
+export const FLYING = ['frame', 'motor', 'stack', 'prop', 'video', 'battery'];
+export const missing = (b) => SLOTS.filter((s) => !b[s.id]);
 
 /** Estimări, nu măsurători. Reperul de tracțiune: 1.337 g la motorul VYRO 2208 1950KV cu HQ J37 (test publicat). */
 export const SMALL = 35; // cabluri, șuruburi, curea, condensator, mufă
 export function flight(b) {
+  if (FLYING.some((k) => !b[k])) return null;
   const w = [['Cadru', b.frame.g], ['Motoare', b.motor.g * 4], ['Stack', b.stack.g], ['Elice', b.prop.g * 4 + 4], ['Video', b.video.g],
     ['Accesorii', (b.filter?.g || 0) + (b.gps?.g || 0) + (b.buzzer?.g || 0)], ['Cabluri, șuruburi', SMALL], ['Baterie', b.battery.g]];
   const g = w.reduce((a, x) => a + x[1], 0), { motor: m, prop: p, battery: t } = b;
@@ -82,6 +89,7 @@ export function flight(b) {
 }
 /** Minute până sunt toate pline: la cel mult 2C, plus ~30% pentru egalizarea celulelor. */
 export function chargeTime(t, c, n) {
+  if (!t || !c) return null;
   const wh = t.mah * 22.2 / 1000, one = Math.max(30, wh / (c.watt / c.ch) * 60) * 1.3;
   return Math.ceil(n / c.ch) * one;
 }
