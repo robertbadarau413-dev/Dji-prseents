@@ -1,0 +1,24 @@
+{
+  "name": "atelier-drona-fpv",
+  "productName": "Atelier dronă FPV",
+  "version": "1.0.0",
+  "description": "Atelier virtual 3D pentru o dronă FPV de 5 inch",
+  "author": "Atelier dronă FPV",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "pregateste": "node pregateste.mjs",
+    "start": "electron . --no-sandbox",
+    "exe": "electron-builder --win portable --x64 --publish never"
+  },
+  "devDependencies": { "electron": "45.8.2", "electron-builder": "26.18.0", "three": "0.170.0" },
+  "build": {
+    "appId": "ro.atelier.dronafpv",
+    "directories": { "output": "dist" },
+    "files": ["main.js", "app/**/*"],
+    "electronLanguages": ["ro", "en-US"],
+    "compression": "maximum",
+    "win": { "icon": "icon.png", "target": "portable" },
+    "portable": { "artifactName": "Atelier-drona-FPV.exe" }
+  }
+}

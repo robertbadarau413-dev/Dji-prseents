@@ -8,3 +8,8 @@ prezentare/*.png
 
 # Pozele produselor din atelier: rămân în afara depozitului public
 atelier/img/
+
+# Programul pentru Windows: se construiește local, nu se urcă
+atelier/windows/node_modules/
+atelier/windows/app/
+atelier/windows/dist/
