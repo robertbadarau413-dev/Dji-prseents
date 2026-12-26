@@ -10,11 +10,13 @@
     "pregateste": "node pregateste.mjs",
     "start": "electron . --no-sandbox",
     "exe": "electron-builder --win portable --x64 --publish never",
-    "mic": "GOOS=windows GOARCH=amd64 go build -trimpath -ldflags \"-s -w -H windowsgui\" -o dist/Atelier-FPV.exe ."
+    "mic": "GOOS=windows GOARCH=amd64 go build -trimpath -ldflags \"-s -w -H windowsgui\" -o dist/Atelier-FPV.exe .",
+    "html": "node un-fisier.mjs"
   },
   "devDependencies": {
     "electron": "45.8.2",
     "electron-builder": "26.18.0",
+    "esbuild": "^0.28.2",
     "three": "0.170.0"
   },
   "build": {
