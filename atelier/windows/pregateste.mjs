@@ -2,8 +2,8 @@
 import fs from 'node:fs'; import path from 'node:path';
 const here = import.meta.dirname, src = path.dirname(here), out = path.join(here, 'app'), three = path.join(here, 'node_modules/three');
 fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync(path.join(out, 'fonturi'), { recursive: true });
-for (const f of ['app.js', 'reguli.js', 'scena.js', 'modele.js', 'materiale.js', 'piese.json']) fs.copyFileSync(path.join(src, f), path.join(out, f));
-fs.cpSync(path.join(src, 'img'), path.join(out, 'img'), { recursive: true });
+for (const f of ['app.js', 'reguli.js', 'kituri.js', 'texte.js', 'salvari.js', 'scena.js', 'modele.js', 'materiale.js', 'piese.json']) fs.copyFileSync(path.join(src, f), path.join(out, f));
+fs.cpSync(path.join(src, 'img'), path.join(out, 'img'), { recursive: true, filter: (f) => !f.endsWith('.png') });
 
 // three.js: doar modulele folosite, cu tot ce importă ele
 const done = new Set();
@@ -27,7 +27,7 @@ for (const [, name, rule] of css.matchAll(/\/\* ([\w-]+) \*\/\s*(@font-face \{[^
 if (!files.size) throw new Error('Fonturile nu s-au descărcat.');
 fs.writeFileSync(path.join(out, 'fonturi/fonturi.css'), sheet);
 fs.copyFileSync(path.join(here, 'icon.png'), path.join(out, 'icon.png'));
-html = html.replace(link[0], '<link href="fonturi/fonturi.css" rel="stylesheet">').replace(/<link rel="preconnect"[^>]*>\s*/g, '').replace(/https:\/\/cdn\.jsdelivr\.net\/npm\/three@[\d.]+\//g, './three/');
+html = html.replace(link[0], '<link href="fonturi/fonturi.css" rel="stylesheet">').replace(/<link rel="(?:preconnect|artifact-thumbnail)"[^>]*>\s*/g, '').replace(/https:\/\/cdn\.jsdelivr\.net\/npm\/three@[\d.]+\//g, './three/');
 fs.writeFileSync(path.join(out, 'index.html'), html);
 const rest = html.match(/(?:src|href)="https?:[^"]+"/g); if (rest) throw new Error(`Au rămas adrese externe: ${rest}`);
 console.log(`gata: ${done.size} fișiere three.js, ${files.size} fonturi`);
