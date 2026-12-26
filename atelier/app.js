@@ -270,7 +270,7 @@ function setHTML() {
   const e = effects(), lack = missing(B()).filter((s) => FLYING.includes(s.id)).map(nm);
   return `<div class="set"><div class="two" style="margin:0"><button class="btn go" data-do="lib">Builduri gata făcute</button><button class="btn" data-do="saved">Buildurile mele</button><button class="btn" data-do="build" ${lack.length ? 'disabled' : ''}>Asamblare pas cu pas</button><button class="btn" data-do="buy">Listă de cumpărături</button><button class="btn" data-do="center">Recentrează</button><button class="btn" data-do="undo" ${past.length ? '' : 'disabled'}>Anulează ultima</button></div>
     ${lack.length ? `<p>Pentru asamblare pune întâi: ${esc(andList(lack))}.</p>` : ''}
-    <h3>Pe ecran</h3>${small() ? '' : swHTML('tags', 'Etichete pe piese', '', gfx.tags)}${swHTML('pulse', 'Arată piesele lipsă', 'Contur punctat, siluetă și plus. Oprit, nu se vede nimic în locul lor', gfx.pulse !== false)}
+    <h3>Pe ecran</h3>${small() ? '' : swHTML('tags', 'Etichete pe piese', '', gfx.tags)}${swHTML('pulse', 'Contur, puls și plus la piesele lipsă', gfx.pulse !== false ? 'Acum se văd. Apasă ca să le ascunzi complet' : 'Acum sunt ascunse complet. Apasă ca să le vezi', gfx.pulse !== false)}
     <h3>Grafică</h3>${segHTML('g', LNAMES, gfx.level)}<p>${gfx.level === 'auto' ? `Acum: ${LNAMES[auto].toLowerCase()}. Scade singură dacă imaginea se mișcă greu.` : gfx.level === 'own' ? 'Alegerea ta de mai jos.' : gfx.level === 'high' ? 'Toate efectele, la rezoluție maximă.' : gfx.level === 'mid' ? 'Fără ocluzie ambientală, care cere cel mai mult.' : 'Cea mai fluidă, potrivită pentru telefoane mai vechi.'}</p>
     ${EFFECTS.map(([k, t, d]) => swHTML(k, t, d, e[k])).join('')}${deskHTML()}</div>`;
 }
@@ -333,7 +333,7 @@ function drawPanel(b, fresh) {
     html(S.tab === 'swap' ? swapHTML(s, p) : S.tab === 'learn' ? learnHTML(s, p) : infoHTML(s, p));
   } else if (k === 'buy') {
     head('Grupate pe magazine', 'Listă de cumpărături'); html(buyHTML()); $('pfoot').innerHTML = `<button class="btn go" id="copy" ${T().left ? '' : 'disabled'}>Copiază ce mai ai de luat</button>`;
-  } else if (k === 'set') { head('Builduri, ecran și grafică', 'Setări'); html(setHTML()); }
+  } else if (k === 'set') { head('Versiunea 3.1', 'Setări'); html(setHTML()); }
   else if (k === 'fly') { head('Pentru buildul de pe masă', 'Performanțe și sfaturi'); html(flyHTML()); }
   else if (k === 'lib') { head('Alegi, apoi schimbi ce vrei', 'Builduri gata făcute'); html(libHTML()); }
   else if (k === 'saved') { head('Cele de pe perete', 'Buildurile mele'); html(savedHTML()); }
@@ -407,7 +407,7 @@ $('osd').onclick = (e) => { const b = e.target.closest('button'); if (b) openPan
 $('pluses').onclick = (e) => { const s = e.target.closest('[data-s]')?.dataset.s; if (s) openPanel(s, 'swap'); };
 $('ptabs').onclick = (e) => { if (e.target.dataset.t && e.target.dataset.t !== S.tab) { S.tab = e.target.dataset.t; asked = null; render(true); $('pbody').scrollTop = 0; } };
 function inSettings(d) {
-  if (d.g) { setGfx({ level: d.g }); render(); } else if (d.fx === 'tags') { setGfx({ tags: !gfx.tags }); render(); } else if (d.fx === 'pulse') { setGfx({ pulse: gfx.pulse === false }); render(); }
+  if (d.g) { setGfx({ level: d.g }); render(); } else if (d.fx === 'tags') { setGfx({ tags: !gfx.tags }); render(); } else if (d.fx === 'pulse') { setGfx({ pulse: gfx.pulse === false }); if (!gfx.pulse) drawGhosts([]); render(); }
   else if (d.fx) { const e = effects(); setGfx({ level: 'own', own: { ...e, px: e.px, [d.fx]: e[d.fx] ? 0 : 1 } }); render(); }
   else if (d.do === 'center') { scene?.reset(); render(); } else if (d.do === 'undo') undo(); else if (d.do === 'build') showStep(0); else if (d.do === 'app') useApp(); else if (d.do === 'saved') { if (S.view !== 'perete') setView('perete'); openPanel('saved'); } else if (d.do) openPanel(d.do);
 }
