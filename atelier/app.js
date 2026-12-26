@@ -175,6 +175,25 @@ function flyHTML() {
 const segHTML = (attr, items, on) => `<div class="seg" role="group">${Object.entries(items).map(([k, t]) => `<button data-${attr}="${k}" aria-pressed="${on(k)}">${t}</button>`).join('')}</div>`;
 const swHTML = (k, t, d, on) => `<button class="sw" role="switch" data-fx="${k}" aria-checked="${!!on}"><span>${t}${d ? `<small>${d}</small>` : ''}</span></button>`;
 const isPreset = (k) => { const p = PRESETS[k]; return SLOTS.every((s) => p.b[s.id] === S.b[s.id]) && p.q.prop === S.q.prop && p.q.battery === S.q.battery; };
+/* ---------- aplicația de calculator ---------- */
+let desk = null, install = 'unavailable'; // „available” doar în aplicația Claude pentru calculator
+/** Pictograma: o dronă văzută de sus, între colțurile „L” ale ochelarilor. */
+function appIcon() {
+  const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'), line = (w, col, ...p) => { g.lineWidth = w; g.strokeStyle = col; g.beginPath(); p.forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo'](x, y)); g.stroke(); };
+  g.fillStyle = '#10181d'; g.beginPath(); g.roundRect(8, 8, 240, 240, 52); g.fill(); g.lineCap = 'round'; g.lineJoin = 'round';
+  for (const [x, y] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) line(9, '#ffffff', [128 + x * 88, 128 + y * 60], [128 + x * 88, 128 + y * 88], [128 + x * 60, 128 + y * 88]);
+  for (const [x, y] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { line(13, '#aab6be', [128, 128], [128 + x * 42, 128 + y * 42]); g.lineWidth = 8; g.strokeStyle = '#5fd0bd'; g.beginPath(); g.arc(128 + x * 42, 128 + y * 42, 21, 0, 7); g.stroke(); }
+  g.fillStyle = '#ff8a3d'; g.beginPath(); g.roundRect(108, 96, 40, 64, 11); g.fill(); return c.toDataURL('image/png');
+}
+async function startDesktop() {
+  try {
+    desk = await window.claude?.use?.('desktop'); if (!desk) return;
+    if (desk.app) { desk.app.dock.setIcon(appIcon()).catch(console.warn); desk.window.setOptions({ width: 1360, height: 860, minWidth: 380, minHeight: 600, backgroundColor: '#0b0f12' }).catch(console.warn); }
+    else { install = await desk.install.state(); if (S.panel === 'set') render(); }
+  } catch (err) { console.warn(err); }
+}
+const deskHTML = () => (install === 'available' || (install === 'installed' && desk?.install.open) ? `<h3>Aplicație pe calculator</h3><button class="btn go wide" data-do="app">${install === 'installed' ? 'Deschide aplicația' : 'Instalează ca aplicație'}</button>` : '');
+async function useApp() { const x = await desk.install[install === 'installed' ? 'open' : 'request']().catch(() => 'failed'); if (x === 'installed') install = x; if (x === 'failed' || x === 'unavailable') toast('Nu a mers. Încearcă din meniul atelierului: Install as app.'); if (S.panel === 'set') render(); }
 function setHTML() {
   const e = effects(), lack = missing(B()).filter((s) => FLYING.includes(s.id)).map(nm);
   return `<div class="set"><h3>Build gata făcut</h3>${segHTML('p', PNAMES, isPreset)}<h3>Ce vezi pe masă</h3>${segHTML('v', VIEW_NAMES, (k) => S.view === k)}
@@ -183,7 +202,7 @@ function setHTML() {
     <div class="two"><button class="btn" data-do="center">Recentrează</button><button class="btn" data-do="undo" ${past.length ? '' : 'disabled'}>Anulează</button><button class="btn" data-do="build" ${lack.length ? 'disabled' : ''}>Asamblare pas cu pas</button><button class="btn" data-do="buy">Listă de cumpărături</button></div>
     ${lack.length ? `<p>Pentru asamblare pune întâi: ${esc(andList(lack))}.</p>` : ''}
     <h3>Grafică</h3>${segHTML('g', LNAMES, (k) => gfx.level === k)}<p>${gfx.level === 'auto' ? `Acum: ${LNAMES[auto].toLowerCase()}. Scade singură dacă imaginea se mișcă greu.` : gfx.level === 'own' ? 'Alegerea ta de mai jos.' : gfx.level === 'high' ? 'Toate efectele, la rezoluție maximă.' : gfx.level === 'mid' ? 'Fără ocluzie ambientală, care cere cel mai mult.' : 'Cea mai fluidă, potrivită pentru telefoane mai vechi.'}</p>
-    ${EFFECTS.map(([k, t, d]) => swHTML(k, t, d, e[k])).join('')}</div>`;
+    ${EFFECTS.map(([k, t, d]) => swHTML(k, t, d, e[k])).join('')}${deskHTML()}</div>`;
 }
 
 /* ---------- asamblare ---------- */
@@ -305,7 +324,7 @@ function inSettings(d) {
   else if (d.g) { setGfx({ level: d.g }); render(); }
   else if (d.fx === 'tags') { setGfx({ tags: !gfx.tags }); render(); }
   else if (d.fx) { const e = effects(); setGfx({ level: 'own', own: { ...e, px: e.px, [d.fx]: e[d.fx] ? 0 : 1 } }); render(); }
-  else if (d.do === 'center') scene?.reset(); else if (d.do === 'undo') undo(); else if (d.do === 'build') showStep(0); else if (d.do === 'buy') openPanel('buy');
+  else if (d.do === 'center') scene?.reset(); else if (d.do === 'undo') undo(); else if (d.do === 'build') showStep(0); else if (d.do === 'buy') openPanel('buy'); else if (d.do === 'app') useApp();
 }
 $('pbody').onclick = (e) => {
   const c = e.target.closest('button'), d = c?.dataset, y0 = $('pbody').scrollTop;
@@ -347,6 +366,7 @@ async function start(data) {
     $('chips').style.display = 'flex'; $('chips').style.flexWrap = 'wrap';
   }
 }
+startDesktop();
 const hot = window.claude?.hot;
 hot?.snapshot?.(() => ({ S }));
 hot?.ready ? hot.ready(start) : start(hot?.data ?? {});
